@@ -1,0 +1,44 @@
+name: fintrack_mobile
+description: Arus - Aplikasi pencatatan arus kas bisnis (database lokal SQLite).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # Database lokal (pengganti MySQL/XAMPP)
+  sqflite: ^2.3.0                # Android / iOS
+  sqflite_common: any            # tipe Database bersama
+  sqflite_common_ffi: any        # Windows / Linux / macOS (PC)
+  sqflite_common_ffi_web: any    # Chrome / Edge (web)
+  path: any
+
+  # Sesi login & hashing password
+  shared_preferences: ^2.2.0
+  crypto: ^3.0.3
+
+  # Format angka/tanggal & grafik
+  intl: any
+  fl_chart: ^0.69.0
+
+  # Font Sora
+  google_fonts: ^8.2.1
+
+  # Ekspor data (Excel / CSV)
+  excel: ^4.0.6              # membuat file .xlsx
+  path_provider: ^2.1.4      # folder Downloads (PC) & folder sementara (HP)
+  share_plus: ^10.1.4        # menu "bagikan/simpan" di Android & iOS
+  web: any                   # unduh file di Chrome
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

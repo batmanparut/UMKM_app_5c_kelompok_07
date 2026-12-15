@@ -515,10 +515,10 @@ class DatabaseHelper {
     return rows.isEmpty ? null : Bisnis.fromRow(rows.first);
   }
 
-  Future<void> buatBisnis(int idAdmin,
+  Future<int> buatBisnis(int idAdmin,
       {required String nama, required String jenis, String slogan = ''}) async {
     final db = await database;
-    await db.insert('bisnis', {
+    return db.insert('bisnis', {
       'id_admin': idAdmin,
       'nama': nama.trim(),
       'jenis': jenis.trim(),

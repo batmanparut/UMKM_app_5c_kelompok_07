@@ -19,7 +19,19 @@ class GerbangUsaha extends StatefulWidget {
 class _GerbangUsahaState extends State<GerbangUsaha> {
   late Future<Bisnis?> _usaha = BisnisService.instance.muat();
 
-  void _muatUlang() => setState(() => _usaha = BisnisService.instance.muat());
+  void _muatUlang() {
+    setState(() {
+      _usaha = BisnisService.instance.muat();
+    });
+  }
+
+  /// Dipanggil setelah usaha baru disimpan: datanya sudah ada di memori,
+  /// jadi tidak perlu bertanya ke database lagi.
+  void _selesaiBuat() {
+    setState(() {
+      _usaha = Future.value(BisnisService.instance.current);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +63,7 @@ class _GerbangUsahaState extends State<GerbangUsaha> {
           );
         }
         if (snap.data == null) {
-          return BuatUsahaPage(onSelesai: _muatUlang);
+          return BuatUsahaPage(onSelesai: _selesaiBuat);
         }
         return const HomeShell();
       },

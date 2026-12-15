@@ -30,16 +30,17 @@ class BisnisService {
     final sudahAda = await DatabaseHelper.instance
         .ambilBisnis(AuthService.instance.idAdmin);
     if (sudahAda != null) {
-      await muat();
+      _current = sudahAda;
       return null;
     }
-    await DatabaseHelper.instance.buatBisnis(
+    final id = await DatabaseHelper.instance.buatBisnis(
       AuthService.instance.idAdmin,
       nama: nama,
       jenis: jenis,
       slogan: slogan,
     );
-    await muat();
+    _current = Bisnis(
+        id: id, nama: nama, jenis: jenis, slogan: slogan.trim());
     return null;
   }
 

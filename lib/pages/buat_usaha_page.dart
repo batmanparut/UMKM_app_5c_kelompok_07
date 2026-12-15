@@ -59,9 +59,13 @@ class _BuatUsahaPageState extends State<BuatUsahaPage> {
     });
     String? err;
     try {
+      debugPrint('simpan: mulai');
       err = await BisnisService.instance
-          .buat(nama: _nama.text, jenis: jenis, slogan: _slogan.text);
+          .buat(nama: _nama.text, jenis: jenis, slogan: _slogan.text)
+          .timeout(const Duration(seconds: 15));
+      debugPrint('simpan: selesai, err=$err');
     } catch (e) {
+      debugPrint('simpan: gagal $e');
       err = 'Gagal menyimpan usaha: $e';
     }
     if (!mounted) return;

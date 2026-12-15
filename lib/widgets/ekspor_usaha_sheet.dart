@@ -130,7 +130,7 @@ class _EksporUsahaSheetState extends State<_EksporUsahaSheet> {
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text(
-                'Hanya transaksi usaha. Keuangan pribadi diunduh terpisah dari halaman Catat.',
+                'Berisi semua penjualan dan biaya usaha yang sudah dicatat.',
                 style: TextStyle(color: AppColors.textMuted)),
             const SizedBox(height: 20),
 

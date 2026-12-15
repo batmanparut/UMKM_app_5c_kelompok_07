@@ -3,8 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-import 'pages/home_shell.dart';
-import 'pages/login_page.dart';
+import 'pages/splash_screen_page.dart';
 import 'services/auth_service.dart';
 import 'services/tema_service.dart';
 import 'theme.dart';
@@ -88,9 +87,7 @@ class _ArusAppState extends State<ArusApp> with WidgetsBindingObserver {
           child: SizedBox.expand(child: child!),
         ),
       ),
-      home: AuthService.instance.current != null
-          ? const HomeShell()
-          : const LoginPage(),
+      home: const SplashScreenPage(),
     );
   }
 }

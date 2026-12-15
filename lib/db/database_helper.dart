@@ -2,7 +2,9 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../utils/format.dart';
+import 'bisnis.dart';
 import 'db_factory.dart';
+import 'produk.dart';
 import 'tabungan.dart';
 import 'transaksi.dart';
 import 'transaksi_usaha.dart';
@@ -25,7 +27,7 @@ class DatabaseHelper {
     return factory.openDatabase(
       p.join(dir, 'fintrack.db'),
       options: OpenDatabaseOptions(
-      version: 4,
+      version: 5,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await db.execute('''
@@ -62,6 +64,8 @@ class DatabaseHelper {
         await _buatTabelKategori(db);
         await _buatTabelUsaha(db);
         await _buatTabelTabungan(db);
+        await _buatTabelBisnis(db);
+        await _buatTabelProduk(db);
         await db.execute(
             'CREATE INDEX idx_pemasukan_admin ON pemasukan(id_admin, tanggal)');
         await db.execute(
@@ -76,6 +80,10 @@ class DatabaseHelper {
         }
         if (oldVersion < 4) {
           await _buatTabelTabungan(db);
+        }
+        if (oldVersion < 5) {
+          await _buatTabelBisnis(db);
+          await _buatTabelProduk(db);
         }
       },
       ),
@@ -462,6 +470,161 @@ class DatabaseHelper {
       where: 'id_admin = ? AND jenis = ? AND nama IN ($placeholders)',
       whereArgs: [idAdmin, jenis.name, ...daftarNama],
     );
+  }
+
+  // ===================== BISNIS (UMKM) =====================
+
+  /// Data usaha. Satu akun memiliki satu usaha (nama, jenis, slogan).
+  Future<void> _buatTabelBisnis(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bisnis (
+        id_bisnis INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_admin  INTEGER NOT NULL UNIQUE
+                  REFERENCES admin(id_admin) ON DELETE CASCADE,
+        nama      TEXT NOT NULL,
+        jenis     TEXT NOT NULL,
+        slogan    TEXT,
+        dibuat    TEXT NOT NULL
+      )
+    ''');
+  }
+
+  /// Produk / barang dagangan beserta stok dan gambarnya (BLOB).
+  Future<void> _buatTabelProduk(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS produk (
+        id_produk INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_admin  INTEGER NOT NULL
+                  REFERENCES admin(id_admin) ON DELETE CASCADE,
+        nama      TEXT NOT NULL,
+        harga     INTEGER NOT NULL,
+        stok      INTEGER NOT NULL DEFAULT 0,
+        gambar    BLOB,
+        dibuat    TEXT NOT NULL
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_produk_admin ON produk(id_admin)');
+  }
+
+  /// Usaha milik akun ini, atau null jika belum dibuat.
+  Future<Bisnis?> ambilBisnis(int idAdmin) async {
+    final db = await database;
+    final rows = await db.query('bisnis',
+        where: 'id_admin = ?', whereArgs: [idAdmin], limit: 1);
+    return rows.isEmpty ? null : Bisnis.fromRow(rows.first);
+  }
+
+  Future<void> buatBisnis(int idAdmin,
+      {required String nama, required String jenis, String slogan = ''}) async {
+    final db = await database;
+    await db.insert('bisnis', {
+      'id_admin': idAdmin,
+      'nama': nama.trim(),
+      'jenis': jenis.trim(),
+      'slogan': slogan.trim(),
+      'dibuat': DateTime.now().toIso8601String(),
+    });
+  }
+
+  // ===================== PRODUK & STOK =====================
+
+  /// Semua produk milik akun ini, urut abjad.
+  Future<List<Produk>> daftarProdukUsaha(int idAdmin) async {
+    final db = await database;
+    final rows = await db.query('produk',
+        where: 'id_admin = ?',
+        whereArgs: [idAdmin],
+        orderBy: 'nama COLLATE NOCASE ASC');
+    return rows.map(Produk.fromRow).toList();
+  }
+
+  Future<int> tambahProduk(Produk p, int idAdmin) async {
+    final db = await database;
+    return db.insert('produk', {
+      'id_admin': idAdmin,
+      'nama': p.nama.trim(),
+      'harga': p.harga,
+      'stok': p.stok,
+      'gambar': p.gambar,
+      'dibuat': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<void> ubahProduk(Produk p, int idAdmin) async {
+    final db = await database;
+    await db.update(
+      'produk',
+      {
+        'nama': p.nama.trim(),
+        'harga': p.harga,
+        'stok': p.stok,
+        'gambar': p.gambar,
+      },
+      where: 'id_produk = ? AND id_admin = ?',
+      whereArgs: [p.id, idAdmin],
+    );
+  }
+
+  Future<void> hapusProduk(int idProduk, int idAdmin) async {
+    final db = await database;
+    await db.delete('produk',
+        where: 'id_produk = ? AND id_admin = ?',
+        whereArgs: [idProduk, idAdmin]);
+  }
+
+  /// Menambah stok (barang masuk / restock) sebanyak [jumlah].
+  Future<void> tambahStok(int idProduk, int jumlah, int idAdmin) async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE produk SET stok = stok + ? WHERE id_produk = ? AND id_admin = ?',
+      [jumlah, idProduk, idAdmin],
+    );
+  }
+
+  /// Kasir: menjual beberapa produk sekaligus. [keranjang] berisi
+  /// id produk -> jumlah. Semua stok dicek dulu; jika ada yang kurang,
+  /// tidak ada yang diubah. Jika lolos, stok dikurangi dan setiap produk
+  /// dicatat sebagai penjualan di Catatan Usaha, dalam satu transaksi database.
+  /// Mengembalikan pesan error, atau null jika berhasil.
+  Future<String?> jualBanyak(Map<int, int> keranjang, int idAdmin) async {
+    if (keranjang.isEmpty) return 'Keranjang masih kosong.';
+    final db = await database;
+    return db.transaction<String?>((txn) async {
+      final daftar = <(Produk, int)>[];
+      for (final e in keranjang.entries) {
+        if (e.value <= 0) continue;
+        final rows = await txn.query('produk',
+            where: 'id_produk = ? AND id_admin = ?',
+            whereArgs: [e.key, idAdmin],
+            limit: 1);
+        if (rows.isEmpty) {
+          return 'Ada produk yang sudah dihapus. Muat ulang halaman Kasir.';
+        }
+        final p = Produk.fromRow(rows.first);
+        if (p.stok < e.value) {
+          return 'Stok ${p.nama} hanya tersisa ${p.stok}.';
+        }
+        daftar.add((p, e.value));
+      }
+      if (daftar.isEmpty) return 'Keranjang masih kosong.';
+
+      for (final (p, qty) in daftar) {
+        await txn.update('produk', {'stok': p.stok - qty},
+            where: 'id_produk = ? AND id_admin = ?',
+            whereArgs: [p.id, idAdmin]);
+        final t = TransaksiUsaha(
+          jenis: JenisUsaha.penjualan,
+          tanggal: DateTime.now(),
+          item: p.nama,
+          kategori: 'Produk',
+          qty: qty.toDouble(),
+          hargaSatuan: p.harga.toDouble(),
+        );
+        await txn.insert('usaha_transaksi', _usahaKeMap(t, idAdmin));
+      }
+      return null;
+    });
   }
 
   // ===================== TRANSAKSI =====================

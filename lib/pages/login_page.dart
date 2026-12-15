@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../services/auth_service.dart';
 import '../theme.dart';
 import '../widgets/animasi.dart';
-import 'home_shell.dart';
+import 'gerbang_usaha.dart';
 import 'register_page.dart';
 
 /// Latar air bergelombang, dipakai halaman login & daftar.
@@ -97,7 +98,7 @@ class _LoginPageState extends State<LoginPage> {
     Navigator.of(context).pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, __, ___) => const HomeShell(),
+        pageBuilder: (_, __, ___) => const GerbangUsaha(),
         transitionsBuilder: (_, anim, __, child) => FadeTransition(
           opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
           child: child,
@@ -127,7 +128,7 @@ class _LoginPageState extends State<LoginPage> {
                       Text('arus',
                           style: AppTheme.judul(
                               fontSize: 40, height: 1.1, letterSpacing: -1.8)),
-                      Text('Ikuti arus uangmu',
+                      Text(sloganApp,
                           style: TextStyle(
                               color: AppColors.textMuted, fontSize: 13)),
                     ],

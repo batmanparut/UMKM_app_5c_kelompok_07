@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../services/auth_service.dart';
+import '../services/bisnis_service.dart';
 import '../services/tema_service.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/animasi.dart';
 import '../widgets/tema_toggle.dart';
-import 'dashboard_page.dart';
+import 'beranda_page.dart';
+import 'kasir_page.dart';
 import 'login_page.dart';
-import 'transaksi_page.dart';
+import 'produk_page.dart';
 import 'usaha_page.dart';
 
 /// Lebar layar mulai dari sini memakai sidebar (tablet / PC).
@@ -17,8 +20,19 @@ const double kBreakpointLebar = 760;
 /// Lebar layar mulai dari sini sidebar menampilkan teks menu (bukan ikon saja).
 const double kBreakpointSidebarPenuh = 1000;
 
-/// Kerangka utama setelah login.
-/// - Layar sempit (HP): bar atas + dok navigasi melayang.
+/// 4 menu mengikuti alur usaha:
+/// Beranda (ringkasan) -> Produk (kelola produk & stok) -> Kasir (jual,
+/// stok berkurang) -> Usaha (catatan penjualan, biaya, dan laba).
+const _menu = <(IconData, String, String)>[
+  // ikon, nama menu, judul halaman (kosong = nama usaha)
+  (Icons.home_outlined, 'Beranda', ''),
+  (Icons.inventory_2_outlined, 'Produk', 'Produk & Stok'),
+  (Icons.point_of_sale, 'Kasir', 'Kasir'),
+  (Icons.storefront_outlined, 'Usaha', 'Catatan Usaha'),
+];
+
+/// Kerangka utama setelah login dan usaha dibuat.
+/// - Layar sempit (HP): bar atas + BottomNavigationBar 4 menu.
 /// - Layar lebar (tablet/PC): sidebar setinggi layar, judul halaman di area konten.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -29,13 +43,16 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   /// Tab aktif diambil dari TemaService supaya saat tema diganti
-  /// (seluruh tampilan dibangun ulang) pengguna tidak kembali ke Dashboard.
+  /// (seluruh tampilan dibangun ulang) pengguna tidak kembali ke Beranda.
   int _index = TemaService.instance.tabAktif;
 
   /// Dinaikkan setiap ada perubahan data, agar semua halaman memuat ulang.
   final ValueNotifier<int> _versiData = ValueNotifier(0);
 
-  static const _judul = ['Arus kamu', 'Catat', 'Catatan Usaha'];
+  String get _namaUsaha => BisnisService.instance.current?.nama ?? namaApp;
+
+  /// Judul halaman: Beranda memakai nama usaha pengguna.
+  String _judul(int i) => i == 0 ? _namaUsaha : _menu[i].$3;
 
   @override
   void dispose() {
@@ -73,6 +90,7 @@ class _HomeShellState extends State<HomeShell> {
     if (ya != true) return;
     TemaService.instance.tabAktif = 0;
     await AuthService.instance.logout();
+    BisnisService.instance.bersihkan();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -81,7 +99,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   /// Halaman dibungkus agar di layar lebar tidak melar sampai ke tepi.
-  /// PrimaryScrollController.none: tiga halaman hidup bersamaan di IndexedStack,
+  /// PrimaryScrollController.none: halaman hidup bersamaan di IndexedStack,
   /// jadi tidak boleh berebut satu ScrollController.
   /// TickerMode: animasi di tab yang tersembunyi dihentikan.
   Widget _halaman(int i, Widget child, double lebarMaks, bool lebar) =>
@@ -101,7 +119,7 @@ class _HomeShellState extends State<HomeShell> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Expanded(
-                                child: Text(_judul[i],
+                                child: Text(_judul(i),
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTheme.judul(fontSize: 30)),
                               ),
@@ -139,34 +157,24 @@ class _HomeShellState extends State<HomeShell> {
                   const LogoArus(ukuran: 40),
                   if (penuh) ...[
                     const SizedBox(width: 12),
-                    Text('arus',
-                        style: AppTheme.judul(
-                            fontSize: 26, letterSpacing: -1)),
+                    Expanded(
+                      child: Text(_namaUsaha,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.judul(fontSize: 18)),
+                    ),
                   ],
                 ],
               ),
             ),
-            _ItemSamping(
-              ikon: Icons.water_drop_outlined,
-              label: 'Catatan Pribadi',
-              aktif: _index == 0,
-              penuh: penuh,
-              onTap: () => _pilihTab(0),
-            ),
-            _ItemSamping(
-              ikon: Icons.add_rounded,
-              label: 'Catat',
-              aktif: _index == 1,
-              penuh: penuh,
-              onTap: () => _pilihTab(1),
-            ),
-            _ItemSamping(
-              ikon: Icons.storefront_outlined,
-              label: 'Catatan Usaha',
-              aktif: _index == 2,
-              penuh: penuh,
-              onTap: () => _pilihTab(2),
-            ),
+            for (final (i, m) in _menu.indexed)
+              _ItemSamping(
+                ikon: m.$1,
+                label: m.$2,
+                aktif: _index == i,
+                penuh: penuh,
+                onTap: () => _pilihTab(i),
+              ),
             const Spacer(),
             Padding(
               padding:
@@ -220,82 +228,6 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
-  /// Dok navigasi melayang dengan tombol "Catat" menonjol di tengah.
-  Widget _dok() {
-    Widget item(int i, IconData ikon, String label) {
-      final aktif = _index == i;
-      final warna = aktif
-          ? Colors.white
-          : (AppColors.terang
-              ? const Color(0xFFB9C2C0)
-              : const Color(0xFF9097BF));
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: aktif,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(28),
-            onTap: () => _pilihTab(i),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(ikon, color: aktif ? AppColors.soft : warna, size: 23),
-                const SizedBox(height: 2),
-                Text(label,
-                    maxLines: 1,
-                    style: TextStyle(
-                        color: warna,
-                        fontSize: 11,
-                        fontWeight:
-                            aktif ? FontWeight.w800 : FontWeight.w500)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-        child: Material(
-          color: AppColors.terang ? AppColors.text : const Color(0xFF1A2040),
-          borderRadius: BorderRadius.circular(34),
-          child: SizedBox(
-            height: 68,
-            child: Row(
-              children: [
-                item(0, Icons.water_drop_outlined, 'Catatan Pribadi'),
-                Semantics(
-                  button: true,
-                  selected: _index == 1,
-                  label: 'Catat',
-                  child: GestureDetector(
-                    onTap: () => _pilihTab(1),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
-                      width: _index == 1 ? 96 : 76,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: AppColors.soft,
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                      child: Icon(Icons.add_rounded,
-                          color: AppColors.onSoft, size: 30),
-                    ),
-                  ),
-                ),
-                item(2, Icons.storefront_outlined, 'Catatan Usaha'),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
@@ -306,22 +238,28 @@ class _HomeShellState extends State<HomeShell> {
       final halaman = [
         _halaman(
             0,
-            DashboardPage(versiData: _versiData, onDataBerubah: _dataBerubah),
-            1200,
-            lebar),
-        _halaman(
-            1,
-            TransaksiPage(versiData: _versiData, onDataBerubah: _dataBerubah),
+            BerandaPage(
+                versiData: _versiData, onLihatProduk: () => _pilihTab(1)),
             720,
             lebar),
         _halaman(
+            1,
+            ProdukPage(versiData: _versiData, onDataBerubah: _dataBerubah),
+            1200,
+            lebar),
+        _halaman(
             2,
+            KasirPage(versiData: _versiData, onDataBerubah: _dataBerubah),
+            720,
+            lebar),
+        _halaman(
+            3,
             UsahaPage(versiData: _versiData, onDataBerubah: _dataBerubah),
             1200,
             lebar),
       ];
 
-      // IndexedStack: ketiga halaman tetap hidup, tidak dimuat ulang.
+      // IndexedStack: semua halaman tetap hidup, tidak dimuat ulang.
       final isi = IndexedStack(
         index: _index,
         sizing: StackFit.expand,
@@ -343,7 +281,7 @@ class _HomeShellState extends State<HomeShell> {
         appBar: AppBar(
           titleSpacing: 20,
           title: Text(
-            _judul[_index],
+            _judul(_index),
             overflow: TextOverflow.ellipsis,
             style: AppTheme.judul(fontSize: 24),
           ),
@@ -362,7 +300,18 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         body: isi,
-        bottomNavigationBar: _dok(),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _index,
+          onTap: _pilihTab,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: AppColors.card,
+          selectedItemColor: AppColors.accent,
+          unselectedItemColor: AppColors.textMuted,
+          items: [
+            for (final m in _menu)
+              BottomNavigationBarItem(icon: Icon(m.$1), label: m.$2),
+          ],
+        ),
       );
     });
   }

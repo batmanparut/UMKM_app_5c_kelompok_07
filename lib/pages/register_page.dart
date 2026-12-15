@@ -75,7 +75,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 textAlign: TextAlign.center,
                 style: AppTheme.judul(fontSize: 30)),
             const SizedBox(height: 6),
-            Text('Daftar untuk mulai mengelola keuanganmu',
+            Text('Daftar untuk mulai mengelola usahamu',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.textMuted)),
             const SizedBox(height: 24),

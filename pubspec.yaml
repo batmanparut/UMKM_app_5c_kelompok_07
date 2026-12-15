@@ -1,5 +1,5 @@
 name: fintrack_mobile
-description: Arus - Aplikasi pencatatan arus kas bisnis (database lokal SQLite).
+description: Arus - Aplikasi UMKM untuk produk, stok, kasir, dan catatan usaha (database lokal SQLite).
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -36,9 +36,14 @@ dependencies:
   share_plus: ^10.1.4        # menu "bagikan/simpan" di Android & iOS
   web: any                   # unduh file di Chrome
 
+  # Foto produk dari galeri (Android, iOS, Windows, web)
+  image_picker: ^1.1.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/

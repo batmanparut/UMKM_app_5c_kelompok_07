@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../db/database_helper.dart';
 import '../db/produk.dart';
@@ -7,6 +8,161 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 import '../widgets/produk_widgets.dart';
+
+/// Dialog konfirmasi penjualan: rincian barang, total, uang diterima, dan
+/// kembalian. Mengembalikan jumlah uang yang diterima (null = dibatalkan).
+class _DialogBayar extends StatefulWidget {
+  final List<MapEntry<Produk, int>> item;
+  final int total;
+  const _DialogBayar({required this.item, required this.total});
+
+  @override
+  State<_DialogBayar> createState() => _DialogBayarState();
+}
+
+class _DialogBayarState extends State<_DialogBayar> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  int get _dibayar => int.tryParse(_ctrl.text) ?? 0;
+
+  void _isi(int nilai) {
+    setState(() {
+      _ctrl.text = '$nilai';
+      _ctrl.selection = TextSelection.collapsed(offset: _ctrl.text.length);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Theme.of(context); // ikut digambar ulang saat tema diganti
+    final total = widget.total;
+    final dibayar = _dibayar;
+    final cukup = dibayar >= total;
+
+    final String labelSelisih;
+    final String nilaiSelisih;
+    final Color warnaSelisih;
+    if (dibayar == 0) {
+      labelSelisih = 'Kembalian';
+      nilaiSelisih = '-';
+      warnaSelisih = AppColors.textMuted;
+    } else if (cukup) {
+      labelSelisih = 'Kembalian';
+      nilaiSelisih = formatRupiah(dibayar - total);
+      warnaSelisih = AppColors.income;
+    } else {
+      labelSelisih = 'Kurang';
+      nilaiSelisih = formatRupiah(total - dibayar);
+      warnaSelisih = AppColors.expense;
+    }
+
+    return AlertDialog(
+      title: const Text('Konfirmasi penjualan'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final e in widget.item)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text('${e.value} × ${e.key.nama}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(formatRupiah(e.key.harga * e.value),
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+              const Divider(height: 24),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('Total',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  Text(formatRupiah(total),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 18)),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                maxLength: 12,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) {
+                  if (cukup) Navigator.pop(context, dibayar);
+                },
+                decoration: AppTheme.input('Uang diterima', prefixText: 'Rp ')
+                    .copyWith(counterText: ''),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ActionChip(
+                    label: const Text('Uang pas'),
+                    onPressed: () => _isi(total),
+                  ),
+                  for (final n in const [20000, 50000, 100000])
+                    if (n > total)
+                      ActionChip(
+                        label: Text(formatRupiah(n)),
+                        onPressed: () => _isi(n),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(labelSelisih,
+                        style: TextStyle(color: AppColors.textMuted)),
+                  ),
+                  Text(nilaiSelisih,
+                      style: TextStyle(
+                          color: warnaSelisih,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: cukup && total > 0
+              ? () => Navigator.pop(context, dibayar)
+              : null,
+          child: const Text('Catat penjualan'),
+        ),
+      ],
+    );
+  }
+}
 
 /// Halaman Kasir: pilih produk + jumlahnya, lalu "Catat penjualan".
 /// Stok produk berkurang otomatis, dan penjualan masuk ke Catatan Usaha.
@@ -84,7 +240,21 @@ class _KasirPageState extends State<KasirPage> {
     });
   }
 
-  Future<void> _bayar(int total) async {
+  /// Menampilkan dialog konfirmasi; hanya bila disetujui penjualan dicatat.
+  Future<void> _konfirmasi(List<Produk> data, int total) async {
+    final item = <MapEntry<Produk, int>>[
+      for (final p in data)
+        if ((_keranjang[p.id] ?? 0) > 0) MapEntry(p, _keranjang[p.id]!),
+    ];
+    final dibayar = await showDialog<int>(
+      context: context,
+      builder: (_) => _DialogBayar(item: item, total: total),
+    );
+    if (dibayar == null || !mounted) return;
+    await _bayar(total, dibayar);
+  }
+
+  Future<void> _bayar(int total, int dibayar) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _proses = true);
     try {
@@ -99,8 +269,10 @@ class _KasirPageState extends State<KasirPage> {
         setState(() => _keranjang.clear());
         messenger.showSnackBar(SnackBar(
           backgroundColor: Colors.green.shade700,
-          content:
-              Text('Penjualan ${formatRupiah(total)} dicatat. Stok diperbarui.'),
+          content: Text(dibayar > total
+              ? 'Penjualan ${formatRupiah(total)} dicatat. '
+                  'Kembalian ${formatRupiah(dibayar - total)}. Stok diperbarui.'
+              : 'Penjualan ${formatRupiah(total)} dicatat. Stok diperbarui.'),
         ));
         widget.onDataBerubah();
       }
@@ -181,8 +353,9 @@ class _KasirPageState extends State<KasirPage> {
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
-                  onPressed:
-                      (_keranjang.isEmpty || _proses) ? null : () => _bayar(total),
+                  onPressed: (_keranjang.isEmpty || _proses)
+                      ? null
+                      : () => _konfirmasi(data, total),
                   style: FilledButton.styleFrom(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 22, vertical: 16),

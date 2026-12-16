@@ -336,21 +336,6 @@ class _UsahaPageState extends State<UsahaPage> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => _catat(JenisUsaha.penjualan),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Penjualan'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.income.withAlpha(34),
-                    foregroundColor: AppColors.income,
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.icon(
                   onPressed: () => _catat(JenisUsaha.biaya),
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Biaya'),
@@ -452,7 +437,7 @@ class _UsahaPageState extends State<UsahaPage> {
               ? const KosongInfo(
                   icon: Icons.storefront_outlined,
                   teks: 'Belum ada catatan usaha bulan ini.\n'
-                      'Mulai dengan menekan tombol Penjualan atau Biaya.')
+                      'Mulai dengan menekan tombol Biaya.')
               : Column(
                   children: [
                     for (final t in terbaru)
